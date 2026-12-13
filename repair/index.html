@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>تعمیرگاه سودی</title>
+<style>
+:root{--bg:#0f1115;--card:#181b22;--line:#262b36;--txt:#e8ecf3;--mut:#8b95a7;
+--ok:#22c55e;--bad:#ef4444;--warn:#f59e0b;--acc:#3b82f6}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--txt);font-family:Tahoma,Vazirmatn,sans-serif;
+min-height:100vh;padding:16px;display:flex;justify-content:center}
+.wrap{width:100%;max-width:680px}
+h1{font-size:20px;margin-bottom:4px}
+.sub{color:var(--mut);font-size:13px;margin-bottom:16px}
+.bar{display:flex;gap:8px;margin-bottom:16px}
+button{flex:1;padding:13px;border:0;border-radius:12px;font-size:15px;
+font-family:inherit;font-weight:bold;cursor:pointer;color:#fff;background:var(--acc)}
+button.fix{background:#b45309}
+button:disabled{opacity:.5}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;
+padding:14px;margin-bottom:10px;display:flex;gap:12px;align-items:flex-start}
+.ic{width:26px;height:26px;border-radius:50%;flex:0 0 26px;display:flex;
+align-items:center;justify-content:center;font-size:15px;font-weight:bold}
+.ok .ic{background:rgba(34,197,94,.15);color:var(--ok)}
+.bad .ic{background:rgba(239,68,68,.15);color:var(--bad)}
+.warn .ic{background:rgba(245,158,11,.15);color:var(--warn)}
+.tt{font-size:14px;font-weight:bold;margin-bottom:3px}
+.dd{font-size:12.5px;color:var(--mut);line-height:1.7}
+.tag{display:inline-block;font-size:11px;color:var(--warn);
+border:1px solid rgba(245,158,11,.4);border-radius:6px;padding:1px 6px;margin-top:5px}
+.sum{text-align:center;padding:14px;border-radius:12px;font-size:14px;
+font-weight:bold;margin-top:6px}
+.sum.good{background:rgba(34,197,94,.12);color:var(--ok)}
+.sum.err{background:rgba(239,68,68,.12);color:var(--bad)}
+.fx{background:rgba(59,130,246,.1);border:1px solid rgba(59,130,246,.3);
+border-radius:12px;padding:12px;margin-bottom:12px;font-size:13px;line-height:1.9}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid #fff5;
+border-top-color:#fff;border-radius:50%;animation:s .7s linear infinite;
+vertical-align:-2px;margin-left:6px}
+@keyframes s{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>🔧 تعمیرگاه سودی</h1>
+<div class="sub">سلامت سرور، کلیدها، پروکسی، DNS و لاگ‌ها را بررسی می‌کند.</div>
+<div class="bar">
+<button id="chk">بررسی</button>
+<button id="fix" class="fix">بررسی و تعمیر</button>
+</div>
+<div id="out"></div>
+</div>
+<script>
+const out=document.getElementById("out");
+const chk=document.getElementById("chk"),fix=document.getElementById("fix");
+const ic={ok:"✔",bad:"✘",warn:"!"};
+function render(d){
+  let h="";
+  if(d.fixes&&d.fixes.length){
+    h+='<div class="fx"><b>تعمیرات انجام‌شده:</b><br>';
+    d.fixes.forEach(f=>h+="• "+f+"<br>");h+="</div>";
+  }
+  let nb=0;
+  d.results.forEach(r=>{
+    if(r.level==="bad")nb++;
+    h+='<div class="card '+r.level+'"><div class="ic">'+ic[r.level]+'</div><div>';
+    h+='<div class="tt">'+r.title+'</div>';
+    if(r.detail)h+='<div class="dd">'+r.detail+'</div>';
+    if(r.fixable)h+='<span class="tag">قابل تعمیر</span>';
+    h+="</div></div>";
+  });
+  h+=nb===0?'<div class="sum good">همه‌چیز سالم است ✅</div>'
+    :'<div class="sum err">'+nb+' مشکل پیدا شد</div>';
+  out.innerHTML=h;
+}
+async function call(url,btn){
+  chk.disabled=fix.disabled=true;
+  btn.innerHTML=(btn===chk?"بررسی":"تعمیر")+'<span class="spin"></span>';
+  out.innerHTML="";
+  try{
+    const r=await fetch(url,{method:url.includes("fix")?"POST":"GET"});
+    render(await r.json());
+  }catch(e){
+    out.innerHTML='<div class="sum err">خطا در ارتباط با سرور تعمیرگاه</div>';
+  }
+  chk.disabled=fix.disabled=false;
+  chk.textContent="بررسی";fix.textContent="بررسی و تعمیر";
+}
+chk.onclick=()=>call("/api/check",chk);
+fix.onclick=()=>call("/api/fix",fix);
+call("/api/check",chk);
+</script>
+</body>
+</html>

@@ -1,0 +1,29 @@
+<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SODI Hub</title>
+<style>
+body{margin:0;font-family:system-ui,Tahoma;background:#0f1115;color:#e8e8e8;padding:24px}
+h1{font-size:20px;margin:0 0 4px}p.sub{color:#8b93a1;font-size:13px;margin:0 0 20px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:14px}
+.card{background:#171a21;border:1px solid #262b36;border-radius:14px;padding:16px;cursor:pointer;transition:.15s}
+.card:hover{border-color:#4c8dff;transform:translateY(-2px)}
+.ic{font-size:26px}.t{font-weight:600;margin-top:8px;font-size:15px}.d{color:#8b93a1;font-size:12px;margin-top:4px;line-height:1.6}
+</style></head><body>
+<h1>SODI AI Hub</h1><p class="sub">هر کارت را بزن تا در پنجره‌ی جدا باز شود.</p>
+<div class="grid" id="g"></div>
+<script>
+const items=[
+ {ic:"💬",t:"چت سودی",d:"گفتگو با مغز اصلی",u:"/",w:900,h:760},
+ {ic:"🔎",t:"جست‌وجوی وب",d:"پاسخ با منبع از اینترنت",u:"/?prov=web",w:900,h:760},
+ {ic:"🛠",t:"تعمیرگاه سودی",d:"ابزار عیب‌یابی سیستم",u:"http://127.0.0.1:8090",w:1000,h:760},
+ {ic:"🧠",t:"مغز آفلاین",d:"Ollama / qwen2.5:3b",u:"http://127.0.0.1:11434",w:900,h:700},
+ {ic:"📈",t:"طلا و ارز",d:"TGJU",u:"https://www.tgju.org",w:1100,h:800},
+ {ic:"📊",t:"بورس تهران",d:"TSETMC",u:"https://www.tsetmc.com",w:1100,h:800},
+ {ic:"⚡",t:"Groq Console",d:"مدیریت کلید و مدل",u:"https://console.groq.com",w:1100,h:800},
+ {ic:"✨",t:"Google AI Studio",d:"کلید Gemini",u:"https://aistudio.google.com/apikey",w:1100,h:800}
+];
+const g=document.getElementById('g');
+items.forEach(i=>{const c=document.createElement('div');c.className='card';
+c.innerHTML=`<div class="ic">${i.ic}</div><div class="t">${i.t}</div><div class="d">${i.d}</div>`;
+c.onclick=()=>window.open(i.u,'_blank',`width=${i.w},height=${i.h}`);g.appendChild(c);});
+</script></body></html>

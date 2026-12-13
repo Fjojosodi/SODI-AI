@@ -1,0 +1,159 @@
+<!DOCTYPE html><html lang="fa" dir="rtl"><head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SODI AI</title>
+<style>
+*{box-sizing:border-box}
+body{font-family:system-ui,sans-serif;background:#0f172a;color:#e2e8f0;
+ margin:0;display:flex;flex-direction:column;height:100vh}
+header{background:#1e293b;padding:8px;display:flex;gap:6px;
+ align-items:center;border-bottom:1px solid #334155;flex-wrap:wrap}
+header strong{color:#34d399}
+select,input,button{font-family:inherit;font-size:14px;border-radius:8px;
+ border:1px solid #475569;padding:8px;background:#334155;color:#fff}
+button{background:#10b981;border:none;font-weight:bold;cursor:pointer}
+button:active{opacity:.7}
+#set{background:#0284c7}
+#panel{display:none;background:#1e293b;padding:8px;gap:6px;
+ flex-direction:column;border-bottom:1px solid #334155}
+#panel.on{display:flex}
+#panel input{width:100%}
+#chat{flex:1;overflow-y:auto;padding:12px;display:flex;
+ flex-direction:column;gap:10px}
+.msg{max-width:82%;padding:10px 14px;border-radius:14px;
+ line-height:1.7;white-space:pre-wrap;word-wrap:break-word}
+.u{align-self:flex-start;background:#2563eb;color:#fff;
+ border-bottom-right-radius:4px}
+.b{align-self:flex-end;background:#1e293b;border:1px solid #334155;
+ border-bottom-left-radius:4px}
+.b::before{content:"سودی";display:block;font-size:11px;color:#34d399;
+ margin-bottom:4px}
+.u::before{content:"شما";display:block;font-size:11px;color:#bfdbfe;
+ margin-bottom:4px}
+.err{background:#7f1d1d;color:#fecaca}
+footer{padding:8px;background:#1e293b;display:flex;gap:6px;
+ border-top:1px solid #334155}
+footer input{flex:1}
+code{background:#0b1220;padding:2px 6px;border-radius:4px;
+ font-family:monospace;direction:ltr;display:inline-block}
+pre{background:#0b1220;padding:10px;border-radius:8px;overflow-x:auto;
+ direction:ltr;text-align:left}
+.tools{display:flex;gap:6px;margin-top:8px}
+.tools button{font-size:12px;padding:5px 10px}
+</style></head><body>
+<header>
+  <strong>SODI</strong>
+  <select id="prov">
+    <option value="ollama">آفلاین 📴</option>
+    <option value="groq">آنلاین ☁️</option>
+  </select>
+  <button id="set">⚙️</button>
+  <span id="mode" style="font-size:12px;color:#94a3b8"></span>
+</header>
+<div id="panel">
+  <input id="s_key" type="password" placeholder="کلید Groq (gsk_...)">
+  <input id="s_model" placeholder="مدل Groq">
+  <input id="s_lmodel" placeholder="مدل محلی">
+  <button id="save">ذخیره</button>
+</div>
+<div id="chat"></div>
+<footer>
+  <input id="inp" placeholder="پیامت را بنویس...">
+  <button id="send">ارسال</button>
+</footer>
+<script>
+const T3 = String.fromCharCode(96,96,96);
+let cfg = JSON.parse(localStorage.getItem('sodi_cfg')||'{}');
+let hist = [];
+const $ = id => document.getElementById(id);
+const chat = $('chat');
+function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;')
+ .replace(/>/g,'&gt;');}
+function md(s){
+  let h = esc(s);
+  const re = new RegExp(T3+'([\\s\\S]*?)'+T3,'g');
+  h = h.replace(re,(m,c)=>'<pre>'+c+'</pre>');
+  h = h.replace(/`([^`]+)`/g,'<code>$1</code>');
+  h = h.replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>');
+  return h;
+}
+function add(txt,who){
+  const d = document.createElement('div');
+  d.className = 'msg ' + who;
+  d.innerHTML = md(txt);
+  chat.appendChild(d);
+  chat.scrollTop = chat.scrollHeight;
+  return d;
+}
+let SYS = '';
+fetch('/web/prompt.txt').then(r=>r.text()).then(t=>{SYS=t.trim();});
+function checkTool(box,txt){
+  const re = new RegExp(T3+'tool\\s*([\\s\\S]*?)'+T3);
+  const m = txt.match(re);
+  if(!m) return;
+  const cmd = m[1].trim();
+  const bar = document.createElement('div');
+  bar.className = 'tools';
+  const ok = document.createElement('button');
+  ok.textContent = '✅ اجرا: ' + cmd;
+  const no = document.createElement('button');
+  no.textContent = '❌ لغو';
+  no.style.background = '#64748b';
+  bar.append(ok,no);
+  box.appendChild(bar);
+  no.onclick = ()=>{bar.remove();};
+  ok.onclick = async ()=>{
+    bar.innerHTML = '⏳ در حال اجرا...';
+    try{
+      const r = await fetch('/tool',{method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({cmd})});
+      const j = await r.json();
+      bar.innerHTML = '';
+      const p = document.createElement('pre');
+      p.textContent = j.out || j.error || '?';
+      bar.appendChild(p);
+    }catch(e){bar.textContent = 'خطا: '+e;}
+  };
+}
+async function send(){
+  const inp = $('inp');
+  const t = inp.value.trim();
+  if(!t) return;
+  inp.value = '';
+  add(t,'u');
+  hist.push({role:'user',content:t});
+  const prov = $('prov').value;
+  const box = add('...','b');
+  try{
+    const r = await fetch('/api/chat',{method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({message:t,provider:prov,
+        apiKey:cfg.key||'',model:prov==='groq'?(cfg.model||'openai/gpt-oss-120b'):(cfg.lmodel||'qwen2.5:3b'),
+        system:SYS,history:hist.slice(0,-1)})});
+    const j = await r.json();
+    const out = j.reply || j.error || '?';
+    box.innerHTML = md(out);
+    hist.push({role:'assistant',content:out});
+    checkTool(box,out);
+  }catch(e){box.className='msg b err';box.textContent='خطا: '+e;}
+}
+$('send').onclick = send;
+$('inp').onkeydown = e=>{if(e.key==='Enter')send();};
+$('set').onclick = ()=>$('panel').classList.toggle('on');
+$('save').onclick = ()=>{
+  cfg.key = $('s_key').value.trim();
+  cfg.model = $('s_model').value.trim();
+  cfg.lmodel = $('s_lmodel').value.trim();
+  localStorage.setItem('sodi_cfg',JSON.stringify(cfg));
+  $('panel').classList.remove('on');
+  $('mode').textContent = 'ذخیره شد ✓';
+};
+$('s_key').value = cfg.key||'';
+$('s_model').value = cfg.model||'openai/gpt-oss-120b';
+$('s_lmodel').value = cfg.lmodel||'qwen2.5:3b';
+$('prov').onchange = ()=>{
+  $('mode').textContent = $('prov').selectedOptions[0].text;
+};
+$('mode').textContent = $('prov').selectedOptions[0].text;
+</script></body></html>

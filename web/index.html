@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SODI AI</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--accent:#10a37f;--bg:#212121;--panel:#171717;--text:#ececec;--muted:#8e8e8e;--bubble:#2f2f2f;--border:#3a3a3a}
+body.light{--bg:#fff;--panel:#f7f7f8;--text:#1a1a1a;--muted:#6b6b6b;--bubble:#f0f0f0;--border:#e0e0e0}
+body{font-family:system-ui,Tahoma,sans-serif;background:var(--bg);color:var(--text);height:100vh;display:flex;overflow:hidden}
+#side{width:260px;background:var(--panel);border-left:1px solid var(--border);display:flex;flex-direction:column;transition:.2s}
+#side.hide{width:0;overflow:hidden;border:0}
+#side .top{padding:12px}
+.btn{background:var(--accent);color:#fff;border:0;border-radius:8px;padding:10px;cursor:pointer;font-family:inherit;font-size:14px;width:100%}
+.btn.ghost{background:transparent;color:var(--text);border:1px solid var(--border)}
+#list{flex:1;overflow:auto;padding:0 8px}
+.item{padding:10px;border-radius:8px;cursor:pointer;font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item:hover{background:var(--bubble)}
+.item.on{background:var(--bubble);color:var(--text)}
+#main{flex:1;display:flex;flex-direction:column;min-width:0}
+header{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--border)}
+header .title{font-weight:700;font-size:16px;margin-left:auto}
+select,input,textarea{font-family:inherit;background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:8px;font-size:13px}
+#chat{flex:1;overflow:auto;padding:20px;display:flex;flex-direction:column;gap:14px}
+.msg{max-width:80%;padding:12px 14px;border-radius:14px;line-height:1.9;font-size:14px;word-wrap:break-word}
+.msg.user{align-self:flex-start;background:var(--accent);color:#fff;border-bottom-right-radius:4px}
+.msg.ai{align-self:flex-end;background:var(--bubble);border-bottom-left-radius:4px}
+.msg pre{background:#0d0d0d;color:#e6e6e6;padding:12px;border-radius:8px;overflow:auto;direction:ltr;text-align:left;margin:8px 0}
+.msg code{background:#0d0d0d;color:#e6e6e6;padding:2px 5px;border-radius:4px;direction:ltr;display:inline-block}
+.msg pre code{background:none;padding:0}
+#bar{display:flex;gap:8px;padding:12px 14px;border-top:1px solid var(--border);align-items:flex-end}
+#inp{flex:1;resize:none;max-height:160px;min-height:44px;line-height:1.6}
+#send{width:auto;padding:10px 18px}
+#overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;z-index:50}
+#overlay.on{display:flex}
+#modal{background:var(--bg);border:1px solid var(--border);border-radius:14px;padding:20px;width:min(460px,92vw);max-height:88vh;overflow:auto}
+#modal h3{margin-bottom:14px;font-size:17px}
+.row{margin-bottom:12px;display:flex;flex-direction:column;gap:6px}
+.row label{font-size:12px;color:var(--muted)}
+.row input,.row select{width:100%}
+.flex{display:flex;gap:8px}
+.flex>*{flex:1}
+#typing{align-self:flex-end;color:var(--muted);font-size:13px;padding:8px}
+@media(max-width:760px){#side{position:fixed;top:0;right:0;height:100%;z-index:30;box-shadow:-4px 0 24px rgba(0,0,0,.45)}#side.hide{display:none}.msg{max-width:94%;font-size:15px}header{padding:8px 10px}#chat{padding:12px}#bar{padding:8px}#inp{font-size:16px}}
+</style>
+<style>@media(max-width:760px){html{zoom:.8}#side{width:78vw;max-width:300px}}</style></head>
+<body>
+<div id="side">
+ <div class="top"><button class="btn" onclick="newChat()">+ گفتگوی جدید</button></div>
+ <div id="list"></div>
+ <div class="top"><button class="btn ghost" onclick="openSettings()">⚙️ تنظیمات</button></div>
+</div>
+<div id="main">
+ <header>
+  <button class="btn ghost" style="width:auto;padding:6px 10px" onclick="toggleSide()">☰</button>
+  <select id="prov" onchange="setProv()">
+   <option value="smart">هوشمند 🤖</option>
+   <option value="groq">آنلاین ☁️ Groq</option>
+   <option value="gemini">Gemini</option>
+   <option value="mistral">Mistral</option>
+   <option value="ollama">آفلاین 📴</option>
+  <option value="ovh">OVH (بدون کلید)</option><option value="llm7">LLM7 (بدون کلید)</option><option value="web">جست‌وجوی وب</option></select>
+  <div class="title">SODI AI</div>
+ </header>
+ <div id="chat"></div>
+ <div id="bar">
+  <button class="btn ghost" style="width:auto;padding:10px" onclick="document.getElementById('file').click()">📎</button>
+  <input type="file" id="file" hidden onchange="attach(this)">
+  <textarea id="inp" placeholder="پیامت رو بنویس..." onkeydown="key(event)"></textarea>
+  <button class="btn" id="send" onclick="send()">ارسال</button>
+ </div>
+</div>
+<div id="overlay" onclick="if(event.target.id==='overlay')closeSettings()">
+ <div id="modal">
+  <h3>⚙️ تنظیمات</h3>
+  <div class="row"><label>ارائه‌دهنده پیش‌فرض</label>
+   <select id="s_prov"><option value="groq">Groq</option><option value="gemini">Gemini</option><option value="mistral">Mistral</option><option value="ollama">آفلاین</option></select></div>
+  <div class="row"><label>کلید Groq</label><input id="s_groq" type="password" placeholder="gsk_..."></div>
+  <div class="row"><label>کلید Gemini</label><input id="s_gemini" type="password"></div>
+  <div class="row"><label>کلید Mistral</label><input id="s_mistral" type="password"></div>
+  <div class="row"><label>مدل ابری</label><input id="s_model" placeholder="openai/gpt-oss-120b"></div>
+  <div class="row"><label>مدل آفلاین</label><input id="s_lmodel" placeholder="qwen2.5:3b"></div>
+  <div class="row"><label>رنگ اصلی</label><input id="s_accent" type="color"></div>
+  <div class="row"><label>حالت روشن</label><input id="s_light" type="checkbox"></div>
+  <div class="flex">
+   <button class="btn ghost" onclick="exportChats()">⬇️ خروجی چت‌ها</button>
+   <button class="btn ghost" onclick="document.getElementById('imp').click()">⬆️ ورود</button>
+  </div>
+  <input type="file" id="imp" hidden accept=".json" onchange="importChats(this)">
+  <div class="row" style="margin-top:14px;border-top:1px solid var(--border);padding-top:14px">
+   <label>🔧 تعمیرگاه سودی</label>
+   <div class="flex">
+    <button class="btn ghost" onclick="repairCheck()">بررسی سلامت</button>
+    <button class="btn ghost" onclick="repairFix()">بررسی و تعمیر</button>
+   </div>
+   <div id="rep_out" style="margin-top:10px;font-size:12.5px;line-height:1.9"></div>
+  </div>
+  <div class="flex" style="margin-top:14px">
+   <button class="btn" onclick="saveSettings()">ذخیره</button>
+   <button class="btn ghost" onclick="closeSettings()">بستن</button>
+  </div>
+ </div>
+</div>
+<script>
+let SYS='';
+fetch('/web/prompt.txt').then(r=>r.text()).then(t=>SYS=t).catch(()=>{});
+const cfg=Object.assign({provider:'smart',model:'mistral-medium-latest',lmodel:'qwen2.5:3b',keys:{},accent:'#10a37f',light:false},JSON.parse(localStorage.getItem('sodi_cfg')||'{}'));
+if(cfg.provider==='groq'||cfg.provider==='gemini'){cfg.provider='smart';localStorage.setItem('sodi_cfg',JSON.stringify(cfg))}
+let chats=JSON.parse(localStorage.getItem('sodi_chats')||'[]');
+let cur=null;
+const $=id=>document.getElementById(id);
+function repairBase(){return 'http://'+location.hostname+':8090'}
+function repairRender(d){
+ const ic={ok:'✔',bad:'✘',warn:'!'};
+ let h='';
+ if(d.fixes&&d.fixes.length){h+='<div style="color:var(--accent)"><b>تعمیرات:</b> '+d.fixes.join(' • ')+'</div>';}
+ let nb=0,nw=0;
+ d.results.forEach(function(r){
+  if(r.level==='bad')nb++; if(r.level==='warn')nw++;
+  h+='<div style="margin:3px 0"><b>'+ic[r.level]+' '+r.title+'</b>';
+  if(r.detail)h+=' <span style="color:var(--muted)">— '+r.detail+'</span>';
+  h+='</div>';
+ });
+ h+=nb===0&&nw===0?'<div style="color:#22c55e;margin-top:6px">همه‌چیز سالم است ✅</div>'
+   :'<div style="color:#f59e0b;margin-top:6px">'+nb+' مشکل، '+nw+' هشدار</div>';
+ $('rep_out').innerHTML=h;
+}
+async function repairRun(fix){
+ const o=$('rep_out'); o.innerHTML='در حال بررسی...';
+ try{
+  const r=await fetch(repairBase()+(fix?'/api/fix':'/api/check'),{method:fix?'POST':'GET'});
+  repairRender(await r.json());
+ }catch(e){o.innerHTML='<span style="color:#ef4444">اتصال به تعمیرگاه (پورت 8090) برقرار نشد</span>';}
+}
+function repairCheck(){repairRun(false)}
+function repairFix(){repairRun(true)}
+function saveCfg(){localStorage.setItem('sodi_cfg',JSON.stringify(cfg))}
+function saveChats(){localStorage.setItem('sodi_chats',JSON.stringify(chats))}
+function applyTheme(){document.documentElement.style.setProperty('--accent',cfg.accent);document.body.classList.toggle('light',cfg.light);$('prov').value=cfg.provider}
+function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+function md(s){
+ let o=esc(s);
+ const B=String.fromCharCode(96);
+ let segs=o.split(B+B+B);
+ let out='';
+ segs.forEach(function(seg,i){
+  if(i%2===1){out+='<pre><code>'+seg+'</code></pre>';return;}
+  let h='';
+  seg.split(B).forEach(function(p,j){h+=(j%2===1)?'<code>'+p+'</code>':p;});
+  let g='';
+  h.split('**').forEach(function(p,j){g+=(j%2===1)?'<strong>'+p+'</strong>':p;});
+  out+=g.split('\n').join('<br>');
+ });
+ return out;
+}
+function toggleSide(){$('side').classList.toggle('hide')}
+function renderList(){$('list').innerHTML='';chats.forEach(c=>{const d=document.createElement('div');d.className='item'+(cur&&c.id===cur.id?' on':'');d.textContent=c.title;d.onclick=()=>{cur=c;renderList();renderMsgs();if(innerWidth<760)document.getElementById("side").classList.add("hide")};$('list').appendChild(d)})}
+function newChat(){cur={id:Date.now(),title:'گفتگوی جدید',msgs:[]};chats.unshift(cur);saveChats();renderList();renderMsgs()}
+function renderMsgs(){$('chat').innerHTML='';if(!cur)return;cur.msgs.forEach(m=>bubble(m.role,m.content))}
+function bubble(role,content){const d=document.createElement('div');d.className='msg '+(role==='user'?'user':'ai');d.innerHTML=md(content);$('chat').appendChild(d);$('chat').scrollTop=$('chat').scrollHeight}
+function addMsg(role,content){cur.msgs.push({role,content});bubble(role,content);if(role==='user'&&cur.msgs.length===1){cur.title=content.slice(0,30);saveChats();renderList()}}
+function key(e){if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send()}}
+function attach(inp){const f=inp.files[0];if(!f)return;if(f.type.startsWith('text')||/\.(txt|md|csv|json|py|js|html|css)$/i.test(f.name)){const r=new FileReader();r.onload=()=>{$('inp').value+='\n'+r.result};r.readAsText(f)}else{$('inp').value+='\n[فایل: '+f.name+']'}inp.value=''}
+async function send(){const t=$('inp').value.trim();if(!t||!cur)return;addMsg('user',t);$('inp').value='';$('inp').style.height='auto';const tp=document.createElement('div');tp.id='typing';tp.textContent='SODI در حال نوشتن...';$('chat').appendChild(tp);$('chat').scrollTop=$('chat').scrollHeight;const hist=cur.msgs.slice(0,-1).map(m=>({role:m.role==='ai'?'assistant':m.role,content:m.content}));const body={message:t,provider:cfg.provider,system:SYS,history:hist,model:cfg.provider==='ollama'?cfg.lmodel:cfg.model};body['apiKey']=(cfg.keys&&cfg.keys[cfg.provider])||'';try{const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const j=await r.json();tp.remove();addMsg('ai',j.reply||j.error||'خطا')}catch(e){tp.remove();addMsg('ai','خطا در ارتباط: '+e.message)}saveChats()}
+function setProv(){cfg.provider=$('prov').value;saveCfg()}
+function openSettings(){$('s_prov').value=cfg.provider;$('s_groq').value=cfg.keys.groq||'';$('s_gemini').value=cfg.keys.gemini||'';$('s_mistral').value=cfg.keys.mistral||'';$('s_model').value=cfg.model;$('s_lmodel').value=cfg.lmodel;$('s_accent').value=cfg.accent;$('s_light').checked=cfg.light;$('overlay').classList.add('on')}
+function closeSettings(){$('overlay').classList.remove('on')}
+function saveSettings(){cfg.provider=$('s_prov').value;cfg.keys={groq:$('s_groq').value.trim(),gemini:$('s_gemini').value.trim(),mistral:$('s_mistral').value.trim()};cfg.model=$('s_model').value.trim()||'openai/gpt-oss-120b';cfg.lmodel=$('s_lmodel').value.trim()||'qwen2.5:3b';cfg.accent=$('s_accent').value;cfg.light=$('s_light').checked;saveCfg();applyTheme();closeSettings()}
+function exportChats(){const b=new Blob([JSON.stringify(chats,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='sodi-chats.json';a.click()}
+function importChats(inp){const f=inp.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const arr=JSON.parse(r.result);if(Array.isArray(arr)){chats=arr.concat(chats);saveChats();renderList()}}catch(e){alert('فایل نامعتبر')}};r.readAsText(f);inp.value=''}
+$('inp').addEventListener('input',function(){this.style.height='auto';this.style.height=Math.min(this.scrollHeight,160)+'px'});
+applyTheme();if(innerWidth<760)document.getElementById("side").classList.add("hide");
+if(chats.length){cur=chats[0];renderList();renderMsgs()}else{newChat()}
+</script>
+<a href="/hub" target="_blank" style="position:fixed;top:10px;left:10px;background:#171a21;border:1px solid #262b36;color:#e8e8e8;padding:6px 12px;border-radius:10px;text-decoration:none;font-size:13px;z-index:99">🧩 Hub</a><script>
+const qp=new URLSearchParams(location.search).get('prov');
+if(qp){const s=document.getElementById('prov');if(s)s.value=qp;}
+</script></body>
+</html>
