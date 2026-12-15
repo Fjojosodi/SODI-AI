@@ -146,7 +146,7 @@ function md(s){
  let segs=o.split(B+B+B);
  let out='';
  segs.forEach(function(seg,i){
-  if(i%2===1){out+='<div class="cb"><button class="copy" onclick="cp(this)">کپی</button><pre><code>'+seg+'</code></pre></div>';return;}
+  if(i%2===1){seg=seg.replace(/^[a-zA-Z0-9_+-]*\n/,'');out+='<div class="cb"><button class="copy" onclick="cp(this)">کپی</button><pre><code>'+seg+'</code></pre></div>';return;}
   let h='';
   seg.split(B).forEach(function(p,j){h+=(j%2===1)?'<code>'+p+'</code>':p;});
   let g='';
