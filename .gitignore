@@ -6,3 +6,9 @@ __pycache__/
 .sodi/
 venv/
 .venv/
+hcxtools/
+hcxtools/
+handshake-*
+*.cap
+*.csv
+*.netxml

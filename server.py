@@ -39,13 +39,18 @@ def run_tool(cmd):
         return {'ok': False, 'out': str(e)}
 def _post(url, payload, headers=None):
     ctx = ssl._create_unverified_context()
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=ctx))
     req = urllib.request.Request(url,
         data=json.dumps(payload).encode(),
         headers=headers or {'Content-Type': 'application/json', 'User-Agent': 'Mozilla/5.0'})
     req.add_header('User-Agent','Mozilla/5.0')
     if '127.0.0.1' in url or 'localhost' in url:
-        with urllib.request.urlopen(req, context=ctx, timeout=120) as r:
-            return json.loads(r.read().decode())
+        import http.client, urllib.parse as _up
+        u = _up.urlsplit(url)
+        conn = http.client.HTTPConnection(u.hostname, u.port or 80, timeout=120)
+        conn.request('POST', u.path, body=json.dumps(payload).encode(), headers=headers or {'Content-Type':'application/json','User-Agent':'Mozilla/5.0'})
+        rr = conn.getresponse()
+        return json.loads(rr.read().decode())
     import socks
     host=req.host; path=req.selector
     sc=socks.socksocket()
@@ -94,26 +99,16 @@ def chat(d):
             "از فهرست‌های طولانی و تکرار سؤال پرهیز کن. محیط کاربر: Kali Linux؛ پروژه در /home/sodi/Projects/SODI-AI؛ سرویس وب sodi-web (پورت 8080)؛ VPN سرویس ss-local-sodi (shadowsocks، SOCKS5 روی 127.0.0.1:2090)؛ مغز آفلاین ollama با مدل qwen2.5:3b.")
     sysp = (sysp + chr(10) + base) if sysp else base
     sysp += chr(10) + "همیشه فقط و فقط به زبان فارسی پاسخ بده."
+    sysp += chr(10) + "قانون آموزش: وقتی کاربر می‌خواهد چیزی را یاد بگیرد یا قدم‌به‌قدم پیش برود، در هر پاسخ فقط یک قدم کوچک و روشن بده، دستور/کد همان قدم را بگذار، و آخر بپرس «انجامش دادی؟» یا «ادامه بدهم؟». هرگز همه مراحل را یک‌جا نده."
+    sysp += chr(10) + 'قانون سخت: در هر پاسخ فقط و فقط یک دستور بده و هرگز چند دستور با هم نده. اگر دستور خطا داد فقط یک دستور اصلاحی بده. دستور از خودت نساز؛ اگر ابزاری نبود اول نصب با apt را بگو. در hcxtools دستور hcxpcaptool حذف شده و جایش hcxpcapngtool است.'
     hist = d.get("history", [])
     msgs = [{"role":"system","content":sysp}] + hist + [{"role":"user","content":msg}]
     if prov == "smart":
-        import concurrent.futures as cf
-        def _ask(pr):
-            d2 = dict(d); d2["provider"]=pr
+        d2 = dict(d); d2["provider"]="groq"
+        try:
             return chat(d2)
-        outs=[]
-        with cf.ThreadPoolExecutor(max_workers=2) as ex:
-            futs={ex.submit(_ask,pr):pr for pr in ("groq","gemini")}
-            for f in cf.as_completed(futs):
-                try: outs.append(f.result())
-                except Exception: pass
-        if len(outs)>=2:
-            d3 = dict(d); d3["provider"]="groq"
-            d3["message"]=("دو پاسخ زیر را در یک پاسخ فارسی کوتاه و روان ترکیب کن؛ تناقض‌ها را حل کن و بهترین را بده. فقط جواب نهایی.\n\nپاسخ ۱:\n"+outs[0]+"\n\nپاسخ ۲:\n"+outs[1])
-            d3["history"]=[]
-            try: return chat(d3)
-            except Exception: pass
-        if outs: return outs[0]
+        except Exception as e:
+            print("smart groq fail:", e, flush=True)
         d2 = dict(d); d2["provider"]="ollama"; d2["model"]=d.get("lmodel") or "qwen2.5:3b"
         return chat(d2)
     if prov == "ollama":
@@ -210,20 +205,51 @@ class H(http.server.SimpleHTTPRequestHandler):
 
 
 _orig_chat = chat
-def chat(d):
+MEMFILE = os.path.expanduser("~/.sodi/memory.json")
+
+def _load_mem():
     try:
-        return _orig_chat(d)
+        return json.load(open(MEMFILE, encoding="utf-8"))
+    except Exception:
+        return []
+
+def _save_mem(mem):
+    try:
+        os.makedirs(os.path.dirname(MEMFILE), exist_ok=True)
+        json.dump(mem[-300:], open(MEMFILE, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    except Exception as e:
+        print("mem save fail:", e, flush=True)
+
+def chat(d):
+    d = dict(d)
+    mem = _load_mem()
+    if mem:
+        txt = chr(10).join([("کاربر: " if m.get("role")=="user" else "سودی: ") + str(m.get("content",""))[:400] for m in mem[-20:]])
+        d["system"] = (d.get("system","") + chr(10) + "حافظه گفتگوهای قبلی با کاربر (به آن‌ها توجه کن و یادت باشد):" + chr(10) + txt).strip()
+    try:
+        reply = _orig_chat(d)
     except Exception as e1:
         if (d.get('provider') or 'ollama') != 'ollama':
             d2 = dict(d); d2['provider']='ollama'; d2['model']='qwen2.5:3b'
             try:
-                return _orig_chat(d2)
+                reply = _orig_chat(d2)
             except Exception:
-                pass
-        raise
+                raise e1
+        else:
+            raise
+    try:
+        msg = (d.get("message") or "").strip()
+        if msg and reply:
+            mem.append({"role":"user","content":msg})
+            mem.append({"role":"assistant","content":reply})
+            _save_mem(mem)
+    except Exception as e:
+        print("mem append fail:", e, flush=True)
+    return reply
 
 os.chdir(BASE)
 socketserver.TCPServer.allow_reuse_address = True
-with socketserver.TCPServer(('127.0.0.1', PORT), H) as s:
+with socketserver.ThreadingTCPServer(('127.0.0.1', PORT), H) as s:
+    s.daemon_threads = True
     print('SODI ready on', PORT)
     s.serve_forever()

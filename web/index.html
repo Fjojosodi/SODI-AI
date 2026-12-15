@@ -43,6 +43,7 @@ select,input,textarea{font-family:inherit;background:var(--panel);color:var(--te
 .flex>*{flex:1}
 #typing{align-self:flex-end;color:var(--muted);font-size:13px;padding:8px}
 @media(max-width:760px){#side{position:fixed;top:0;right:0;height:100%;z-index:30;box-shadow:-4px 0 24px rgba(0,0,0,.45)}#side.hide{display:none}.msg{max-width:94%;font-size:15px}header{padding:8px 10px}#chat{padding:12px}#bar{padding:8px}#inp{font-size:16px}}
+.cb{position:relative;margin:8px 0}.cb .copy{position:absolute;top:6px;left:6px;background:#2a3040;color:#cfd6e4;border:1px solid #3a4356;border-radius:8px;padding:3px 10px;font-size:12px;cursor:pointer;z-index:2}.cb .copy:hover{background:#3a4356}.copy{user-select:none!important;-webkit-user-select:none!important}
 </style>
 <style>@media(max-width:760px){html{zoom:.8}#side{width:78vw;max-width:300px}}</style></head>
 <body>
@@ -145,7 +146,7 @@ function md(s){
  let segs=o.split(B+B+B);
  let out='';
  segs.forEach(function(seg,i){
-  if(i%2===1){out+='<pre><code>'+seg+'</code></pre>';return;}
+  if(i%2===1){out+='<div class="cb"><button class="copy" onclick="cp(this)">کپی</button><pre><code>'+seg+'</code></pre></div>';return;}
   let h='';
   seg.split(B).forEach(function(p,j){h+=(j%2===1)?'<code>'+p+'</code>':p;});
   let g='';
@@ -154,6 +155,7 @@ function md(s){
  });
  return out;
 }
+function cp(b){const c=b.parentElement.querySelector('code');navigator.clipboard.writeText(c.textContent).then(()=>{b.textContent='کپی شد ✓';setTimeout(()=>b.textContent='کپی',1500)})}
 function toggleSide(){$('side').classList.toggle('hide')}
 function renderList(){$('list').innerHTML='';chats.forEach(c=>{const d=document.createElement('div');d.className='item'+(cur&&c.id===cur.id?' on':'');d.textContent=c.title;d.onclick=()=>{cur=c;renderList();renderMsgs();if(innerWidth<760)document.getElementById("side").classList.add("hide")};$('list').appendChild(d)})}
 function newChat(){cur={id:Date.now(),title:'گفتگوی جدید',msgs:[]};chats.unshift(cur);saveChats();renderList();renderMsgs()}
@@ -162,7 +164,7 @@ function bubble(role,content){const d=document.createElement('div');d.className=
 function addMsg(role,content){cur.msgs.push({role,content});bubble(role,content);if(role==='user'&&cur.msgs.length===1){cur.title=content.slice(0,30);saveChats();renderList()}}
 function key(e){if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send()}}
 function attach(inp){const f=inp.files[0];if(!f)return;if(f.type.startsWith('text')||/\.(txt|md|csv|json|py|js|html|css)$/i.test(f.name)){const r=new FileReader();r.onload=()=>{$('inp').value+='\n'+r.result};r.readAsText(f)}else{$('inp').value+='\n[فایل: '+f.name+']'}inp.value=''}
-async function send(){const t=$('inp').value.trim();if(!t||!cur)return;addMsg('user',t);$('inp').value='';$('inp').style.height='auto';const tp=document.createElement('div');tp.id='typing';tp.textContent='SODI در حال نوشتن...';$('chat').appendChild(tp);$('chat').scrollTop=$('chat').scrollHeight;const hist=cur.msgs.slice(0,-1).map(m=>({role:m.role==='ai'?'assistant':m.role,content:m.content}));const body={message:t,provider:cfg.provider,system:SYS,history:hist,model:cfg.provider==='ollama'?cfg.lmodel:cfg.model};body['apiKey']=(cfg.keys&&cfg.keys[cfg.provider])||'';try{const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const j=await r.json();tp.remove();addMsg('ai',j.reply||j.error||'خطا')}catch(e){tp.remove();addMsg('ai','خطا در ارتباط: '+e.message)}saveChats()}
+async function send(){const t=$('inp').value.trim();if(!t||!cur)return;addMsg('user',t);$('inp').value='';$('inp').style.height='auto';const tp=document.createElement('div');tp.id='typing';tp.textContent='SODI در حال نوشتن...';$('chat').appendChild(tp);$('chat').scrollTop=$('chat').scrollHeight;const hist=cur.msgs.slice(0,-1).slice(-8).map(m=>({role:m.role==='ai'?'assistant':m.role,content:m.content}));const body={message:t,provider:cfg.provider,system:SYS,history:hist,model:cfg.provider==='ollama'?cfg.lmodel:cfg.model};body['apiKey']=(cfg.keys&&cfg.keys[cfg.provider])||'';try{const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const j=await r.json();tp.remove();addMsg('ai',j.reply||j.error||'خطا')}catch(e){tp.remove();addMsg('ai','خطا در ارتباط: '+e.message)}saveChats()}
 function setProv(){cfg.provider=$('prov').value;saveCfg()}
 function openSettings(){$('s_prov').value=cfg.provider;$('s_groq').value=cfg.keys.groq||'';$('s_gemini').value=cfg.keys.gemini||'';$('s_mistral').value=cfg.keys.mistral||'';$('s_model').value=cfg.model;$('s_lmodel').value=cfg.lmodel;$('s_accent').value=cfg.accent;$('s_light').checked=cfg.light;$('overlay').classList.add('on')}
 function closeSettings(){$('overlay').classList.remove('on')}
