@@ -109,6 +109,12 @@ def chat(d):
             return chat(d2)
         except Exception as e:
             print("smart groq fail:", e, flush=True)
+        for alt in ("gemini","llm7","ovh"):
+            try:
+                d2 = dict(d); d2["provider"]=alt; d2.pop("model",None); d2.pop("lmodel",None)
+                return chat(d2)
+            except Exception as e2:
+                print("smart "+alt+" fail:", e2, flush=True)
         d2 = dict(d); d2["provider"]="ollama"; d2["model"]=d.get("lmodel") or "qwen2.5:3b"
         return chat(d2)
     if prov == "ollama":
@@ -147,7 +153,8 @@ def chat(d):
         r = _post("https://api.llm7.io/v1/chat/completions",
             {"model": model, "messages": msgs, "temperature": 0.4, "max_tokens": 2048},
             {"Content-Type":"application/json"})
-        return r["choices"][0]["message"].get("content") or ""
+        m = r["choices"][0]["message"]
+        return m.get("content") or m.get("reasoning") or ""
     if prov == "web":
         q = d.get("message","")
         hits = webtools.search(q, 4)
